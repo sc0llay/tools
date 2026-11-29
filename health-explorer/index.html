@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob: 'self'; manifest-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src blob: data:">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="99daa8c-2026-11-28">
+<meta name="build" content="dc3774d-2026-11-29">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Health Explorer</title>
 <link rel="icon" href="../icons/health-explorer-192.png">
@@ -8963,12 +8963,8 @@ function setReadout(text) {
 
 /* --------------------------------------------------------------- views */
 
-const units = () => state.get().units || "km";
-units.get = units;
-units.set = (v) => state.set({ units: v === "mi" ? "mi" : "km" });
-
 const ctx = {
-  state, ui, shell, data, setReadout, units, hrFor, gpxFor, settings,
+  state, ui, shell, data, setReadout, hrFor, gpxFor, settings,
   charts: { line, bars, scatter, histogram, route: routeChart, SERIES_COLORS },
 };
 
