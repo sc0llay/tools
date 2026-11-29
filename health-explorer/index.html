@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob: 'self'; manifest-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src blob: data:">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="dc3774d-2026-11-29">
+<meta name="build" content="248cbfb-2026-11-29">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Health Explorer</title>
 <link rel="icon" href="../icons/health-explorer-192.png">
@@ -5533,7 +5533,7 @@ const CSS = `
 .wk-tbl td:first-child{color:var(--label-2);font-weight:600;width:2.2em}
 .wk-tbl td.pace{width:48%;text-align:left}
 .wk-pbar{display:flex;align-items:center;gap:10px}
-.wk-pbar i{display:block;height:14px;border-radius:5px;min-width:6px;flex:0 1 auto}
+.wk-pbar i{display:block;height:14px;border-radius:5px;min-width:6px;flex:none} /* width = share of the row minus a fixed label reserve, same on every row */
 .wk-pbar b,.wk-pbar small{flex:none;white-space:nowrap}
 .wk-pbar b{font-family:var(--round);font-size:16px;white-space:nowrap}
 .wk-tbl tr.part td{opacity:.8}
@@ -5812,16 +5812,20 @@ function mount(root, ctx) {
     const showHr = !!hr;
     const showGain = list.some((s) => has(s.gain));
     const paces = list.filter((s) => !s.partial || s.km > 0.5).map((s) => s.paceMinKm);
-    const fast = Math.min(...paces), slow = Math.max(...paces);
+    const fast = Math.min(...paces);
+    // Bar length is proportional to speed (fastest split = full width), so a few seconds' difference
+    // reads as a few percent. Colour runs green→red over at least 15% of the fastest pace, so near-equal
+    // splits stay green and only genuinely slower ones turn red.
+    const span = Math.max(Math.max(...paces) - fast, fast * 0.15);
     const el = card("splits");
     const rowsHtml = list.map((s) => {
-      const u = slow - fast > 1e-6 ? (slow - s.paceMinKm) / (slow - fast) : 0.7;
-      const w = 34 + 66 * Math.max(0, Math.min(1, u));
+      const u = 1 - (s.paceMinKm - fast) / span;
+      const w = Math.max(4, Math.min(100, (100 * fast) / s.paceMinKm));
       const pace = unitLabel === "mi" ? s.paceMinKm * MI : s.paceMinKm;
       const secs = Math.round(pace * 60);
       const hrv = showHr ? meanHrBetween(hr, r.start, s.t0, s.t1) : null;
-      const dist = s.partial ? ` <small style="color:var(--label-2);font-weight:500">${fmtNum(unitLabel === "mi" ? s.km / MI : s.km, 2)} ${unitLabel}</small>` : "";
-      return `<tr class="${s.partial ? "part" : ""}"><td>${s.n}</td><td class="pace"><div class="wk-pbar"><i style="width:${w.toFixed(0)}%;background:${paceColor(u)}"></i><b>${Math.floor(secs / 60)}:${p2(secs % 60)}</b>${dist}</div></td>` +
+      const dist = s.partial ? `<small style="display:block;color:var(--label-2);font-weight:500;font-size:11px;white-space:nowrap">${fmtNum(unitLabel === "mi" ? s.km / MI : s.km, 2)} ${unitLabel}</small>` : "";
+      return `<tr class="${s.partial ? "part" : ""}"><td>${s.n}${dist}</td><td class="pace"><div class="wk-pbar"><i style="width:calc((100% - 62px) * ${(w / 100).toFixed(3)});background:${paceColor(u)}"></i><b>${Math.floor(secs / 60)}:${p2(secs % 60)}</b></div></td>` +
         (showHr ? `<td>${hrv === null ? "—" : fmtNum(hrv)}</td>` : "") +
         (showGain ? `<td>${has(s.gain) ? fmtNum(unitLabel === "mi" ? s.gain * FT : s.gain) : "—"}</td>` : "") + "</tr>";
     }).join("");
