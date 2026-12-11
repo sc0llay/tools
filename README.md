@@ -12,6 +12,7 @@ Each tool is a single HTML page that runs entirely in the browser: no server, no
 | GEM Blend Calculator | https://sc0llay.github.io/tools/gem-blend/ |
 | Turbo Match Bench | https://sc0llay.github.io/tools/turbo-toolkit/ |
 | InstruKit | https://sc0llay.github.io/tools/instrukit/ |
+| Inside a Language Model | https://sc0llay.github.io/tools/llm-atlas/ |
 
 ## Adding a tool
 

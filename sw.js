@@ -1,7 +1,7 @@
 // Offline support for every tool on this site.
 // Pages load from the network when online (so updates arrive) and fall back to the saved copy offline.
 // When you add or change a tool, add its files to FILES and bump VERSION.
-const VERSION = "tools-v36";
+const VERSION = "tools-v37";
 const FILES = [
   "./",
   "index.html",
@@ -31,7 +31,11 @@ const FILES = [
   "health-explorer/index.html",
   "health-explorer/manifest.webmanifest",
   "icons/health-explorer-180.png", "icons/health-explorer-192.png", "icons/health-explorer-512.png",
-  "icons/health-explorer-maskable-512.png"
+  "icons/health-explorer-maskable-512.png",
+  "llm-atlas/",
+  "llm-atlas/index.html",
+  "llm-atlas/manifest.webmanifest",
+  "icons/llm-atlas-180.png", "icons/llm-atlas-192.png", "icons/llm-atlas-512.png"
 ];
 
 self.addEventListener("install", e => {
