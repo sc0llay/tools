@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob: 'self'; manifest-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src blob: data:">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="77b64af-2026-12-15">
+<meta name="build" content="745db4d-2026-12-15">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Health Explorer</title>
 <link rel="icon" href="../icons/health-explorer-192.png">
@@ -457,6 +457,9 @@
     input[type=date],input[type=number],input[type=search],input[type=text],select{min-height:44px}
     .banner .b-x,.banner.compact .b-x{width:44px;height:44px;margin:-14px -10px -14px auto}
   }
+
+  /* Scrolling a control into view (keyboard focus, anchors) must stop below the pinned header + filter bar, not under them. */
+  .view :is([role=radiogroup],select,input,button,summary,[tabindex]){scroll-margin-top:calc(env(safe-area-inset-top,0px) + var(--stack-h,0px) + 12px)}
 
 </style>
 </head>
@@ -4232,8 +4235,15 @@ function splitsFromTrack(m, unitKm = 1) {
   return out;
 }
 
-/** Splits from Apple's km segment events. Last (short) segment gets the rest of the distance. */
-function splitsFromSegments(segments, distKm) {
+/**
+ * Splits from Apple's km segment events. Last (short) segment gets the rest of the distance.
+ * Segment events are only trusted when they tile the workout: if the km splits add up to more than the workout's own time
+ * (or are, as a set, far slower than its average pace) the chain picked from the interleaved km / mile events is wrong, and an
+ * empty list (no Splits card) is better than invented numbers. `durMin` / `distKm` are the workout's own totals (optional).
+ * Segment durations are wall-clock, so any Pause..Resume time inside a segment (`pauses` = [[fromMs, toMs]]) is removed: pace uses moving
+ * time, the same as the workout time shown in the details card.
+ */
+function splitsFromSegments(segments, distKm, durMin, pauses) {
   if (!segments || !segments.length) return [];
   const out = [];
   let covered = 0;
@@ -4242,8 +4252,21 @@ function splitsFromSegments(segments, distKm) {
     let km = 1;
     if (last && distKm) { const rest = distKm - covered; km = rest > 0.02 && rest <= 1.02 ? rest : 1; }
     covered += km;
-    out.push({ n: i + 1, km, sec: s.sec, paceMinKm: s.sec / 60 / km, gain: null, t0: s.t, t1: s.t + s.sec * 1000, partial: km < 0.98 });
+    const end = s.t + s.sec * 1000;
+    let paused = 0;
+    if (pauses) for (const [a, b] of pauses) { const o = Math.min(end, b) - Math.max(s.t, a); if (o > 0) paused += o; }
+    const sec = Math.max(1, s.sec - paused / 1000);
+    out.push({ n: i + 1, km, sec, paceMinKm: sec / 60 / km, gain: null, t0: s.t, t1: end, partial: km < 0.98, moving: paused > 0 || undefined });
   });
+  if (durMin > 0) {
+    const total = out.reduce((a, x) => a + x.sec, 0);
+    if (total > durMin * 60 * 1.05) return [];
+  }
+  if (durMin > 0 && distKm > 0) {
+    const avg = durMin / distKm;
+    const full = out.filter((x) => !x.partial).map((x) => x.paceMinKm).sort((a, b) => a - b);
+    if (full.length >= 2) { const med = full[full.length >> 1]; if (med > avg * 1.6 || med < avg / 1.6) return []; }
+  }
   return out;
 }
 
@@ -6249,7 +6272,7 @@ function mount(root, ctx) {
     el.appendChild(chartSlot);
 
     // splits from Apple's segment events until a GPX replaces them
-    const segSplits = x && x.segments && !cyc ? splitsFromSegments(x.segments, r.distKm) : [];
+    const segSplits = x && x.segments && !cyc ? splitsFromSegments(x.segments, r.distKm, r.durMin, x.pauses) : [];
     const putSplits = (sc) => { splitsSlot.textContent = ""; if (sc) splitsSlot.appendChild(sc); firstCols.style.display = formEl || sc ? "" : "none"; firstCols.classList.toggle("two", !!(formEl && sc)); };
     putSplits(splitsCard(r, segSplits, "km", "km", hr));
 
