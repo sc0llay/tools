@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob: 'self'; manifest-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src blob: data:">
 <meta name="referrer" content="no-referrer">
-<meta name="build" content="d97b671-2026-12-15">
+<meta name="build" content="77b64af-2026-12-15">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Health Explorer</title>
 <link rel="icon" href="../icons/health-explorer-192.png">
@@ -2041,7 +2041,8 @@ const CSS = `
 .fx-type-btn svg{width:14px;height:14px;flex:none;opacity:.7;transition:transform .15s}
 .fx-type-btn[aria-expanded=true] svg{transform:rotate(180deg)}
 .fx-type-btn.on{color:var(--blue)}
-.he-pop.fx-type-pop .mi .c-n{margin-left:auto;padding-left:12px;color:var(--label-3);font-size:13px;font-variant-numeric:tabular-nums}
+.he-pop.fx-src-pop .mi .s-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.he-pop.fx-type-pop .mi .c-n,.he-pop.fx-src-pop .mi .c-n{margin-left:auto;padding-left:12px;color:var(--label-3);font-size:13px;font-variant-numeric:tabular-nums}
 .fx-type-btn .fx-bn{min-width:20px;padding:1px 7px;border-radius:999px;background:var(--blue);color:#fff;font-size:12px;font-weight:700;text-align:center}
 .fx-type-btn .fx-bn[hidden]{display:none}
 .he-pop.fx-range-pop{width:min(340px,calc(100vw - 24px));max-width:none;padding:6px 6px 10px;gap:0}
@@ -2169,6 +2170,8 @@ function mount(root, ctx) {
   wrap.innerHTML =
     '<div class="fx-row"><button type="button" class="btn ghost fx-type-btn" aria-label="Activity type: All types"><span class="fx-tl">All types</span>' +
     '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+    '<button type="button" class="btn ghost fx-type-btn fx-src-btn" aria-label="Source: All sources"><span class="fx-tl">All sources</span>' +
+    '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
     '<button type="button" class="btn ghost fx-type-btn fx-rng-btn" aria-label="Ranges"><span class="fx-tl">Ranges</span><span class="fx-bn" hidden></span>' +
     '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
     '<div class="fx-date-seg"></div><small class="fx-anchor" hidden></small><div class="fx-dates" hidden>' +
@@ -2176,8 +2179,9 @@ function mount(root, ctx) {
     '<div class="fx-src-seg"></div></div>' +
     '<div class="fx-extras" hidden></div>';
   root.appendChild(wrap);
-  const typeBtn = wrap.querySelector(".fx-type-btn:not(.fx-rng-btn)");
+  const typeBtn = wrap.querySelector(".fx-type-btn:not(.fx-rng-btn):not(.fx-src-btn)");
   const rngBtn = wrap.querySelector(".fx-rng-btn");
+  const srcBtn = wrap.querySelector(".fx-src-btn");
   const datesEl = wrap.querySelector(".fx-dates");
   const anchorEl = wrap.querySelector(".fx-anchor");
   const extrasEl = wrap.querySelector(".fx-extras");
@@ -2187,7 +2191,7 @@ function mount(root, ctx) {
 
   // ---- data-derived helpers (recomputed when the row array changes)
   let rowsRef = null, anchor = null, watchSources = [], otherSources = [];
-  let typeOrder = [], typeCounts = {};
+  let typeOrder = [], typeCounts = {}, srcOrder = [], srcCounts = {};
   function onRows(rows) {
     rowsRef = rows;
     const counts = {}, srcs = new Set();
@@ -2199,6 +2203,9 @@ function mount(root, ctx) {
     }
     watchSources = [...srcs].filter((x) => /watch/i.test(x));
     otherSources = [...srcs].filter((x) => !/watch/i.test(x));
+    const sc = {};
+    for (const r of rows) sc[r.source] = (sc[r.source] || 0) + 1;
+    srcOrder = Object.keys(sc).sort((a, b) => sc[b] - sc[a] || (a < b ? -1 : 1));
     typeOrder = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
   }
 
@@ -2245,6 +2252,57 @@ function mount(root, ctx) {
     for (const [t, lab] of typeItems) {
       lab.firstChild.checked = types.includes(t);
       lab.lastChild.textContent = (typeCounts[t] || 0).toLocaleString("en");
+    }
+  }
+
+  // ---- workout source dropdown (multi-select of the real source names; stacks with every other filter)
+  const srcItems = new Map();
+  let srcAll = null;
+  const srcName = (x) => (x === null || x === undefined || x === "" ? "Unknown" : String(x));
+  const srcPop = popover(srcBtn, (el) => {
+    el.classList.add("fx-src-pop");
+    srcItems.clear();
+    srcAll = document.createElement("label");
+    srcAll.className = "mi";
+    const acb = document.createElement("input");
+    acb.type = "checkbox";
+    acb.addEventListener("change", () => setF({ sources: [], hideManual: false }));
+    srcAll.append(acb, document.createTextNode("All sources"));
+    const sep = document.createElement("div");
+    sep.className = "sep";
+    el.append(srcAll, sep);
+    for (const t of srcOrder) {
+      const lab = document.createElement("label");
+      lab.className = "mi";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.addEventListener("change", () => {
+        const cur = state.get().filters.sources || [];
+        setF({ sources: cb.checked ? [...cur.filter((x) => x !== t), t] : cur.filter((x) => x !== t), hideManual: false });
+      });
+      const l = document.createElement("span");
+      l.className = "s-l";
+      l.textContent = srcName(t);
+      const n = document.createElement("span");
+      n.className = "c-n";
+      lab.append(cb, l, n);
+      srcItems.set(t, lab);
+      el.appendChild(lab);
+    }
+    paintSources(state.get().filters, true);
+  }, { label: "Workout source" });
+  function paintSources(f, force) {
+    const sel = f.sources || [];
+    const lbl = !sel.length ? (f.hideManual ? "Auto sources" : "All sources") : sel.length === 1 ? srcName(sel[0]) : `${srcName(sel[0])} +${sel.length - 1}`;
+    srcBtn.firstChild.textContent = lbl;
+    srcBtn.classList.toggle("on", !!sel.length || !!f.hideManual);
+    srcBtn.setAttribute("aria-label", "Source: " + (sel.length ? sel.map(srcName).join(", ") : lbl));
+    srcBtn.title = sel.length ? sel.map(srcName).join(", ") : f.hideManual ? "Manual entries hidden" : "All workout sources";
+    if (!force && !srcPop.isOpen()) return;
+    if (srcAll) srcAll.firstChild.checked = !sel.length && !f.hideManual;
+    for (const [t, lab] of srcItems) {
+      lab.firstChild.checked = sel.includes(t);
+      lab.lastChild.textContent = (srcCounts[t] || 0).toLocaleString("en");
     }
   }
 
@@ -2476,7 +2534,11 @@ function mount(root, ctx) {
     const counts = {};
     for (const r of applyFilters(rows, { ...f, types: [] })) counts[r.type] = (counts[r.type] || 0) + 1;
     typeCounts = counts;
+    const scn = {};
+    for (const r of applyFilters(rows, { ...f, sources: [], hideManual: false })) scn[r.source] = (scn[r.source] || 0) + 1;
+    srcCounts = scn;
     paintTypes(types);
+    paintSources(f);
     const range = (f.from || "") + "|" + (f.to || "");
     const d = detectPreset(f);
     if (d === "custom") customMode = true;
@@ -2490,7 +2552,7 @@ function mount(root, ctx) {
   }
   sync(true);
   const unsub = state.subscribe(() => sync(false));
-  return { update() { sync(true); }, destroy() { unsub(); typePop.destroy(); rngPop.destroy(); root.textContent = ""; } };
+  return { update() { sync(true); }, destroy() { unsub(); typePop.destroy(); srcPop.destroy(); rngPop.destroy(); root.textContent = ""; } };
 }
 
 return { typeLabel, defaultFilters, normalizeRange, distanceLabel, similarLabel, RANGE_METRICS, rangeLabel, mount };
